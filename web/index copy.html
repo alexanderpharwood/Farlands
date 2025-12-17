@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+        <meta charset="UTF-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+        <title>Console Log Interface</title>
+        <!-- Tailwind CSS CDN REMOVED -->
+        <style>
+            /* Base Reset and Global Styling */
+            html,
+            body {
+                margin: 0;
+                padding: 0;
+                box-sizing: border-box;
+                height: 100%;
+            }
+
+            /* Console Theme & Layout */
+            .terminal-bg {
+                background-color: #212133; /* Muted Dark Indigo/Purple */
+            }
+            .terminal-text {
+                color: #f0f0e0; /* Cream/Off-White Text */
+                text-shadow: 0 0 3px rgba(240, 240, 224, 0.2); /* Subtle cream glow */
+            }
+
+            /* Monospace font is essential for a terminal look */
+            .font-mono {
+                font-family: "Consolas", "Monaco", monospace;
+            }
+
+            body {
+                /* Tailwind: min-h-screen flex flex-col */
+                min-height: 100vh;
+                display: flex;
+                flex-direction: column;
+            }
+
+            /* Header Styling */
+            header {
+                /* Tailwind: p-4 border-b border-indigo-500/50 */
+                padding: 1rem;
+                border-bottom: 1px solid rgba(79, 70, 229, 0.5);
+            }
+            header h1 {
+                /* Tailwind: text-xl font-bold text-center uppercase tracking-widest */
+                font-size: 1.25rem;
+                font-weight: 700;
+                text-align: center;
+                text-transform: uppercase;
+                letter-spacing: 0.1em;
+            }
+            header h1 span {
+                /* Tailwind: text-xs italic */
+                font-size: 0.75rem;
+                font-style: italic;
+            }
+
+            /* Main Log Area Styling */
+            #log-area {
+                /* Tailwind: flex-grow overflow-y-auto p-4 space-y-1 */
+                flex-grow: 1;
+                overflow-y: auto;
+                padding: 1rem;
+                display: flex;
+                flex-direction: column;
+                gap: 0.25rem;
+            }
+            /* Responsiveness for padding */
+            @media (min-width: 768px) {
+                #log-area {
+                    padding: 1.5rem; /* md:p-6 */
+                }
+            }
+
+            /* Custom scrollbar styling */
+            #log-area::-webkit-scrollbar {
+                width: 8px;
+            }
+            #log-area::-webkit-scrollbar-thumb {
+                background-color: #4f46e5; /* Indigo scrollbar */
+                border-radius: 4px;
+            }
+            #log-area::-webkit-scrollbar-track {
+                background-color: #31314a; /* Darker track */
+            }
+
+            /* Footer/Input Area Styling */
+            footer {
+                /* Reduced padding from 1rem to 0.5rem */
+                padding: 1rem;
+                border-top: 1px solid rgba(79, 70, 229, 0.5);
+            }
+
+            /* Input Container */
+            footer > div {
+                display: flex;
+            }
+
+            /* Prompt Character */
+            #prompt-char {
+                /* Tailwind: font-bold text-lg select-none */
+                font-weight: 700;
+                font-size: 1.125rem;
+                user-select: none;
+            }
+
+            /* Simulated Input Line */
+            #simulated-input-line {
+                /* Removed unnecessary padding and white-space: pre */
+                flex-grow: 1;
+                font-size: 1.125rem;
+                min-height: 1rem;
+            }
+
+            /* Displayed Typed Text */
+            #current-input-text {
+                color: #f0f0e0; /* White text for input */
+            }
+
+            /* Custom Colors */
+            .system-info {
+                color: #a8a8ff; /* Soft Lavender/Blue for prompt and status */
+            }
+            .system-error {
+                color: #f87171; /* Light Red for errors */
+            }
+
+            /* Simulated Cursor Animation */
+            @keyframes blink {
+                0%,
+                100% {
+                    opacity: 1;
+                }
+                50% {
+                    opacity: 0;
+                }
+            }
+            .cursor-active {
+                animation: blink 1s step-start infinite;
+            }
+            .cursor-passive {
+                opacity: 0;
+                animation: none;
+            }
+        </style>
+    </head>
+    <!-- Apply terminal styling to the whole body. Add tabindex to ensure it can receive focus -->
+    <body class="terminal-bg terminal-text font-mono" tabindex="0">
+        <!-- Header Section (Cleaned up for console look) -->
+        <header>
+            <h1 class="system-info">Game Console Interface <span style="font-size: 0.75rem; font-style: italic">(Web Port)</span></h1>
+        </header>
+
+        <!-- Main Display Area (The Scrollable Log) -->
+        <main id="log-area">
+            <!-- Initial Content - Removed bracketed prefixes -->
+            <div class="log-row system-info">System Initialized. STATUS: READY</div>
+            <div class="log-row system-info">
+                Command Mode: Type <span style="color: #f0f0e0">HELP</span> or press <span style="color: #f0f0e0">ENTER</span> to submit.
+            </div>
+            <div class="log-row system-info">
+                Option Mode: Press <span style="color: #f0f0e0">1</span> to enter option selection simulation.
+            </div>
+        </main>
+
+        <footer>
+            <div>
+                <span id="prompt-char" class="system-info"></span>
+                <div id="simulated-input-line">
+                    <span id="current-input-text" style="color: #f0f0e0"></span>
+                </div>
+            </div>
+        </footer>
+
+        <!-- JavaScript for functionality -->
+        <script>
+            const logArea = document.getElementById("log-area");
+            const promptChar = document.getElementById("prompt-char");
+            const currentInputText = document.getElementById("current-input-text");
+
+            let currentCommand = ""; // Holds the command being typed
+
+            // --- Game State Simulation ---
+            const gameState = {
+                waitingForOption: false,
+                // 1-9 options are valid only when this is true
+                validOptions: ["1", "2", "3", "4", "5"],
+            };
+            // -----------------------------
+
+            /**
+             * Updates the UI (prompt character, placeholder, and cursor visibility)
+             * based on the current game state.
+             */
+            function updateUIForState() {
+                if (gameState.waitingForOption) {
+                    // Option Mode: Hide cursor, display selection prompt
+                    promptChar.textContent = "[Select an option]";
+                    currentInputText.textContent = ""; // Clear simulated input
+                } else {
+                    // Command Mode: Show cursor, display command prompt
+                    promptChar.textContent = ">";
+
+                    // Set the text content for security
+                    currentInputText.textContent = currentCommand;
+
+                    // FIX: If the input is empty, ensure the span still renders a character
+                    // to prevent the cursor element from jumping to the left edge.
+                    if (currentCommand === "") {
+                        currentInputText.innerHTML = "&nbsp;"; // Use non-breaking space
+                    } else {
+                        currentInputText.textContent = currentCommand;
+                    }
+                }
+                // Ensure the window/body remains the active listener
+                document.body.focus();
+            }
+
+            /**
+             * Creates and appends a new row of text to the log area.
+             */
+            function addTextRow(text, isInput = true, isOption = false) {
+                // Skip logging user input
+                if (isInput) return;
+
+                if (!text.trim()) return;
+
+                const newRow = document.createElement("div");
+                newRow.classList.add("log-row");
+
+                // System Output: Apply color class to the whole output text
+                let statusClass = "system-info"; // Default system color (lavender)
+
+                if (text.toLowerCase().includes("error")) {
+                    statusClass = "system-error";
+                }
+
+                // Simply output the text with the appropriate color class
+                newRow.innerHTML = `<span class="${statusClass}">${text}</span>`;
+
+                logArea.appendChild(newRow);
+                logArea.scrollTop = logArea.scrollHeight;
+                updateUIForState();
+            }
+
+            /**
+             * Simulates game engine logic for processing user commands/options.
+             */
+            function processInput(input, mode) {
+                if (mode === "option") {
+                    // Input is NOT echoed back to the log
+
+                    if (gameState.validOptions.includes(input)) {
+                        addTextRow(`[Input received: ${input}] Option selected. Beginning sequence...`, false);
+                        if (input === "1") {
+                            setTimeout(() => {
+                                addTextRow("Choose A path:", false);
+                                addTextRow("1. Path of Silence", false);
+                                addTextRow("2. Path of Storms", false);
+                                gameState.waitingForOption = true;
+                                updateUIForState();
+                            }, 500);
+                        } else {
+                            gameState.waitingForOption = false; // Exit option mode
+                            addTextRow("Execution successful. Returning to Command Mode.", false);
+                            updateUIForState();
+                        }
+                    } else {
+                        gameState.waitingForOption = false; // Exit option mode on error
+                        addTextRow(`Error: Invalid option '${input}'. Returning to Command Mode.`, false);
+                        updateUIForState();
+                    }
+                } else if (mode === "command") {
+                    // Input is NOT echoed back to the log
+
+                    const command = input.toLowerCase().trim();
+
+                    // Simulate system response
+                    setTimeout(() => {
+                        if (command === "help") {
+                            addTextRow("Available commands: LOOK, MOVE, INVENTORY. Type 1 to enter option selection mode.", false);
+                        } else if (command === "move") {
+                            addTextRow("You move deeper into the shadows.", false);
+                        } else if (command === "1") {
+                            // User triggers option mode using command '1'
+                            addTextRow("Select an action:", false);
+                            addTextRow("1. Open Door", false);
+                            addTextRow("2. Check Inventory", false);
+                            addTextRow("3. Wait", false);
+                            gameState.waitingForOption = true;
+                            updateUIForState(); // Update UI to reflect new state
+                        } else {
+                            addTextRow(`Error: Command '${input.toUpperCase()}' not recognized.`, false);
+                        }
+                    }, 300);
+                }
+            }
+
+            // --- Core Input Listener (keydown is used for immediate reaction) ---
+            window.addEventListener("keydown", (event) => {
+                // Do not process F-keys, Ctrl, Alt, or meta keys
+                if (
+                    event.ctrlKey ||
+                    event.altKey ||
+                    event.metaKey ||
+                    (event.key.length > 1 && !["Enter", "Backspace", "Escape", " "].includes(event.key))
+                ) {
+                    return;
+                }
+
+                // --- Option Mode (Single Key Press) ---
+                if (gameState.waitingForOption) {
+                    // If waiting for an option, check for a single digit key press
+                    if (event.key >= "1" && event.key <= "9") {
+                        event.preventDefault(); // Stop default browser action
+                        processInput(event.key, "option");
+                    } else if (event.key === "Escape") {
+                        event.preventDefault();
+                        gameState.waitingForOption = false;
+                        addTextRow("Option mode cancelled. Returning to Command Mode.", false);
+                        updateUIForState();
+                    } else if (event.key === "Enter" || event.key === " ") {
+                        event.preventDefault(); // Block Enter/Space in option mode
+                    }
+
+                    // --- Command Mode (Full Text Input) ---
+                } else {
+                    if (event.key === "Enter") {
+                        event.preventDefault();
+                        if (currentCommand.trim().length > 0) {
+                            processInput(currentCommand, "command");
+                            currentCommand = ""; // Reset buffer after submission
+                        }
+                    } else if (event.key === "Backspace") {
+                        event.preventDefault();
+                        currentCommand = currentCommand.slice(0, -1);
+                    } else if (event.key.length === 1) {
+                        // Capture all single characters (letters, numbers, space, punctuation)
+                        currentCommand += event.key;
+                    }
+
+                    updateUIForState(); // Always update display in command mode
+                }
+            });
+
+            // Scroll to the bottom and initialize UI state on initial load
+            window.addEventListener("load", () => {
+                logArea.scrollTop = logArea.scrollHeight;
+                updateUIForState(); // Initial setup
+            });
+        </script>
+    </body>
+</html>
